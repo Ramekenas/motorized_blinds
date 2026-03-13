@@ -1,0 +1,296 @@
+ <!DOCTYPE html>
+<html>
+<head>
+    <title>Blind control</title>
+    <!-- <link rel="icon" type="image/x-icon" href="/favicon.gif"> -->
+</head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  button
+  {
+    min-width:10ch;
+    height: 5ch;
+  }
+  .center
+  {
+    text-align: center;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .logs
+  {
+    text-align: center;
+    margin-top: 30%;
+    margin-left: auto;
+    margin-right: auto;
+    border: 2px solid black
+  }
+  .border
+  {
+    border: 2px solid black
+  }
+
+</style>
+<script>
+  //url = "http://esp32-eth01.local/";
+  //url = "http://blinds.local/";
+  url = "/";
+  timeout = 500;
+  pollingDelay = 200;
+
+  function add2log(msg)
+  {
+    document.getElementById('logs_body').innerHTML = `<tr><td>${msg}</td></tr>` + document.getElementById('logs_body').innerHTML
+  }
+  function setStatus(statusText)
+  {
+    document.getElementById("status").innerText = statusText;
+    if(statusText != 'OK')
+    {
+      document.getElementById("status").style.color = "red";
+    }
+    else
+    {
+      document.getElementById("status").style.color = "green";
+    }
+  }
+
+  async function http_post_confirm(confirmation_text,msg,read=false)
+  {
+      if(confirm(confirmation_text))
+      {
+          http_post(msg,read);
+      }
+  }
+  async function http_post(msg,read=false)
+  {
+      //const url = "http://esp32-eth01.local";
+      //const timer = new AbortController();
+      //const timeoutId = setTimeout(() => timer.abort(), 2500);
+      try {
+          if(read)
+          {
+              acc = document.getElementById('acc').value;
+              speed = document.getElementById('speed').value;
+              msg +=`acc:${acc},speed:${speed},`
+          }
+          console.log(`POST body:\n${msg}`);
+          add2log(`POST ${msg}`);
+
+          const response = await fetch(url, { signal: AbortSignal.timeout(timeout), method:"POST",body: msg});
+          setStatus(await response.statusText);
+          //clearTimeout(timeoutId);
+          console.log(await response.status);
+          console.log(await response.text());
+
+          if (await !response.ok) {
+            setStatus(await response.statusText);
+            throw new Error(`Response status: ${response.status}`);
+          }
+      } 
+      catch (error)
+      {
+        setStatus(error.name);
+        if( error.name === "TimeoutError")
+        {
+        }
+        else
+        {
+          console.error(error.name+": "+error.message);
+          //console.error(error.message);
+        }
+      }
+  }
+
+  function open_to(pos)
+  {
+    http_post(`open_to:${pos},`,true);
+  }
+  function send_val_confirm(confirmation_text,msg, val_id)
+  {
+      if(confirm(confirmation_text))
+      {
+          send_val(msg, val_id);
+      }
+  }
+  function send_val(msg, val_id)
+  {
+    var val = document.getElementById(val_id).value;
+    http_post(`${msg}${val},`);
+  }
+  async function sleep(ms)
+  {
+    await new Promise(r => setTimeout(r,ms));
+  }
+
+  async function getPos()// async while(true)
+  {
+    var indicator = document.getElementById("pos_feedback_indicator");
+    var readout = document.getElementById("pos_feedback_readout");
+
+    while(true)
+    {
+        try
+        {
+          let response = await fetch(url+'pos', { signal: AbortSignal.timeout(timeout), method:"GET"});
+          if (await response.ok) 
+          {
+            setStatus( await response.statusText);
+            let data = await response.text()
+            console.log(data)
+            let adc_val =  JSON.parse(data).adc_val;
+            indicator.value =  await adc_val;
+            readout.textContent =  await adc_val;
+          }
+          else
+          {
+            setStatus( await response.statusText);
+            throw new Error(`Response status: ${response.status}`);
+          }
+
+        }
+        catch (error)
+        {
+          setStatus(error.name);
+          if( error.name === "TimeoutError")
+          { }
+          else
+          { console.error(error.name+": "+error.message); }
+        }
+        await sleep(pollingDelay);
+
+    }
+  }
+
+  </script>
+  <body>
+
+<h4 style="display: inline;">Last request status:</h4>
+<h4 id="status" style="display: inline;"></h4>
+<h2 style="text-align: center;" >blind controls</h2>
+
+<table class="center" style="width: 100%;">
+  <tbody>
+    <tr>
+      <td>
+        <button onclick="http_post('go_open:1,',true)">Open</button>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <button onclick="open_to(75)">75%</button>
+      </td>
+    </tr>
+    <tr>
+    <tr>
+      <td>
+        <button onclick="open_to(50)">50%</button>
+      </td>
+    </tr>
+    <tr>
+    <tr>
+      <td>
+        <button onclick="open_to(40)">40%</button>
+      </td>
+    </tr>
+    <tr>
+    <tr>
+      <td>
+        <button onclick="open_to(25)">25%</button>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <button onclick="http_post('go_closed:1,',true)">Close</button>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <button onclick="send_val('open_to:','pos_input')">open to</button>
+        <input type="range" id='pos_input' min="0" max="100" value="30">
+        <span id="pos_indicator" style="display: inline-block; width:5ch;">30%</span>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <button onclick="http_post('stop:1,',false)" style="background-color: red; width: 10ch;height: 5ch;color: yellow;"><b>ABORT</b></button>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <hr>
+        <h2>Settings</h2>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <label class="center" for="acc">Acceleration for the blind motor:</label>
+        <input class="center" type="number" id="acc" name="acceleration" min="1" max="100" value="10"/>
+      </td>
+    </tr>
+    <tr>
+      <td>
+      <label class="center" for="speed">Target speed for the blind motor:</label>
+      <input class="center" type="number" id="speed" name="speed" min="100" max="1500" value="800" step="100"/>
+      </td>
+    </tr>
+
+    <tr>
+      <td>
+        <button onclick="send_val_confirm('Set filtering value (saved to RAM), confirm?','filtering:','filtering_id')">Set filtering to</button>
+        <input type="number" id='filtering_id' min="1" max="1000" value="60" step="1">
+      </td>
+    </tr>
+
+    <tr>
+    <tr>
+      <td>
+        <button class="center" onclick="http_post_confirm('Save open position (saved to EEPROM)\n Do you confirm?','set_open:1,')">Save open position</button>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <button class="center" onclick="http_post_confirm('Save closed position (saved to EEPROM)\n Do you confirm?','set_closed:1,')">Save closed possition</button>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <button class="center" onclick="http_post('center:1,')">Go to center of encoder</button>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <button class="center" onclick="getPos()">Get Position</button>
+        <progress style="width: 50%;" id='pos_feedback_indicator' min="0" max="4095" value="0"> </progress>
+        <span id="pos_feedback_readout" style="display: inline-block; width:5ch;">0</span>
+        <hr>
+      </td>
+    </tr>
+    <tr>
+  </tbody>
+</table>
+
+<table class="logs" style="width: 100%;" id ="logs_table">
+  <thead>
+    <tr>
+      <td class="border" >
+        logs
+      </td>
+    </tr>
+  </thead>
+  <tbody id="logs_body" class="border">
+  </tbody>
+</table>
+
+</body>
+</html> 
+
+<script>
+  const pos_indicator = document.getElementById("pos_indicator");
+  const pos_input = document.getElementById("pos_input");
+  pos_input.addEventListener("input", () =>
+  {
+    pos_indicator.textContent = pos_input.value + '%'
+
+  });
+</script>
